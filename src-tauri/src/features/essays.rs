@@ -287,7 +287,10 @@ fn delete_essay_record(conn: &mut Connection, id: &str) -> Result<(), String> {
 
     let transaction = conn.transaction().map_err(|error| error.to_string())?;
     transaction
-        .execute("DELETE FROM note_attachments WHERE note_id = ?1", params![id])
+        .execute(
+            "DELETE FROM note_attachments WHERE note_id = ?1",
+            params![id],
+        )
         .map_err(|error| error.to_string())?;
     transaction
         .execute(
@@ -333,7 +336,10 @@ fn read_attachment_paths(
     };
     let mut statement = conn.prepare(sql).map_err(|error| error.to_string())?;
     let map_row = |row: &rusqlite::Row| {
-        Ok((PathBuf::from(row.get::<_, String>(0)?), PathBuf::from(row.get::<_, String>(1)?)))
+        Ok((
+            PathBuf::from(row.get::<_, String>(0)?),
+            PathBuf::from(row.get::<_, String>(1)?),
+        ))
     };
     let paths = if let Some(id) = parameter {
         statement.query_map(params![id], map_row)
@@ -351,9 +357,15 @@ fn remove_attachment_files(db_path: &Path, files: Vec<(PathBuf, PathBuf)>) {
         return;
     };
     let root = parent.join("attachments");
-    for path in files.into_iter().flat_map(|(original, thumbnail)| [original, thumbnail]) {
+    for path in files
+        .into_iter()
+        .flat_map(|(original, thumbnail)| [original, thumbnail])
+    {
         if !path.starts_with(&root) {
-            eprintln!("Skipped attachment outside managed directory: {}", path.display());
+            eprintln!(
+                "Skipped attachment outside managed directory: {}",
+                path.display()
+            );
             continue;
         }
         if let Err(error) = fs::remove_file(&path) {
@@ -715,10 +727,18 @@ mod tests {
         delete_essay_record(&mut connection, "archived-a").expect("delete archived essay");
 
         let active_count: i64 = connection
-            .query_row("SELECT COUNT(*) FROM notes WHERE id = 'active'", [], |row| row.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM notes WHERE id = 'active'",
+                [],
+                |row| row.get(0),
+            )
             .expect("count active essay");
         let archived_count: i64 = connection
-            .query_row("SELECT COUNT(*) FROM notes WHERE id = 'archived-a'", [], |row| row.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM notes WHERE id = 'archived-a'",
+                [],
+                |row| row.get(0),
+            )
             .expect("count deleted essay");
         let archived_attachment_count: i64 = connection
             .query_row(
@@ -743,7 +763,9 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM notes", [], |row| row.get(0))
             .expect("count remaining notes");
         let remaining_attachments: i64 = connection
-            .query_row("SELECT COUNT(*) FROM note_attachments", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM note_attachments", [], |row| {
+                row.get(0)
+            })
             .expect("count remaining attachments");
         assert_eq!(deleted_count, 2);
         assert_eq!(remaining_notes, 1);

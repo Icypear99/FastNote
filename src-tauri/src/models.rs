@@ -248,7 +248,8 @@ pub(crate) struct SettingsPatch {
     pub(crate) ai_provider: Option<String>,
     pub(crate) ai_base_url: Option<String>,
     pub(crate) ai_model: Option<String>,
-    pub(crate) ai_api_key: Option<String>,
+    #[serde(rename = "aiApiKey")]
+    pub(crate) _ai_api_key: Option<String>,
     pub(crate) theme_mode: Option<String>,
     pub(crate) language: Option<String>,
     pub(crate) font_size: Option<String>,
@@ -264,4 +265,72 @@ pub(crate) struct SettingsPatch {
 pub(crate) struct ChatSendResult {
     pub(crate) conversation: AiConversation,
     pub(crate) messages: Vec<AiMessage>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProviderModel {
+    pub(crate) id: String,
+    pub(crate) provider_id: String,
+    pub(crate) model_id: String,
+    pub(crate) display_name: String,
+    pub(crate) model_role: String,
+    pub(crate) dimensions: Option<i64>,
+    pub(crate) enabled: bool,
+    pub(crate) archived_at: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AiProvider {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) provider_kind: String,
+    pub(crate) base_url: String,
+    pub(crate) chat_path: String,
+    pub(crate) embedding_path: String,
+    pub(crate) rerank_path: String,
+    pub(crate) models_path: String,
+    pub(crate) custom_headers: String,
+    pub(crate) key_prefix: String,
+    pub(crate) has_key: bool,
+    pub(crate) enabled: bool,
+    pub(crate) archived_at: Option<String>,
+    pub(crate) models: Vec<ProviderModel>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProviderInput {
+    pub(crate) id: Option<String>,
+    pub(crate) name: String,
+    pub(crate) provider_kind: String,
+    pub(crate) base_url: String,
+    pub(crate) chat_path: Option<String>,
+    pub(crate) embedding_path: Option<String>,
+    pub(crate) rerank_path: Option<String>,
+    pub(crate) models_path: Option<String>,
+    pub(crate) custom_headers: Option<String>,
+    pub(crate) enabled: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProviderModelInput {
+    pub(crate) id: Option<String>,
+    pub(crate) provider_id: String,
+    pub(crate) model_id: String,
+    pub(crate) display_name: Option<String>,
+    pub(crate) model_role: String,
+    pub(crate) dimensions: Option<i64>,
+    pub(crate) enabled: Option<bool>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ModelDefaults {
+    pub(crate) chat: Option<String>,
+    pub(crate) vision: Option<String>,
+    pub(crate) embedding: Option<String>,
+    pub(crate) rerank: Option<String>,
 }

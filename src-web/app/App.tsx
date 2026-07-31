@@ -3,6 +3,7 @@ import {getCurrentWindow} from '@tauri-apps/api/window';
 import {
   Bot,
   BookOpenText,
+  LibraryBig,
   BriefcaseBusiness,
   CalendarDays,
   CircleHelp,
@@ -24,6 +25,7 @@ import TasksPage from '../features/tasks/TasksPage';
 import EssaysPage from '../features/essays/EssaysPage';
 import ToolsPage from '../features/tools/ToolsPage';
 import AssistantPage from '../features/assistant/AssistantPage';
+import KnowledgePage from '../features/knowledge/KnowledgePage';
 import SettingsDialog, {AvatarImage} from '../features/settings/SettingsPage';
 import {commands, isTauriRuntime} from '../core/services/commands';
 import {useUiStore} from './stores/uiStore';
@@ -34,11 +36,12 @@ const panelMeta: Record<PanelKey, {title: string; icon: typeof Home}> = {
   dashboard: {title: '工作台', icon: Home},
   tasks: {title: '项目任务', icon: BriefcaseBusiness},
   essays: {title: '随笔', icon: BookOpenText},
+  knowledge: {title: '本地知识库', icon: LibraryBig},
   tools: {title: '工具', icon: Wrench},
   assistant: {title: '助手', icon: Bot},
 };
 
-const navItems: PanelKey[] = ['dashboard', 'tasks', 'essays', 'tools', 'assistant'];
+const navItems: PanelKey[] = ['dashboard', 'tasks', 'essays', 'knowledge', 'tools', 'assistant'];
 const SIDEBAR_EXPANDED_WIDTH = 232;
 const SIDEBAR_COLLAPSED_WIDTH = 62;
 
@@ -66,7 +69,7 @@ export default function App() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<'account' | 'system' | 'model' | 'shortcuts' | 'help'>('account');
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'account' | 'system' | 'providers' | 'defaults' | 'shortcuts' | 'help'>('account');
   const [workspacePath, setWorkspacePath] = useState('');
   const [globalSearch, setGlobalSearch] = useState('');
   const globalSearchRef = useRef<HTMLInputElement>(null);
@@ -177,6 +180,7 @@ export default function App() {
       );
     }
     if (activePanel === 'tools') return <ToolsPage />;
+    if (activePanel === 'knowledge') return <KnowledgePage />;
     if (activePanel === 'assistant') {
       return (
         <AssistantPage

@@ -23,9 +23,126 @@ pub(crate) fn init_db(db_path: &PathBuf) -> Result<(), String> {
     let mut conn = Connection::open(db_path).map_err(|error| error.to_string())?;
     conn.execute_batch(include_str!("../migrations/001_init.sql"))
         .map_err(|error| error.to_string())?;
+    run_migrations(&mut conn)?;
     ensure_schema(&conn)?;
+    seed_provider_presets(&conn)?;
     seed_defaults(&conn)?;
     migrate_essay_categories_to_tags(&mut conn)
+}
+
+fn seed_provider_presets(conn: &Connection) -> Result<(), String> {
+    let timestamp = now();
+    let presets = [
+        (
+            "provider-openai",
+            "OpenAI",
+            "openai",
+            "https://api.openai.com",
+        ),
+        (
+            "provider-deepseek",
+            "DeepSeek",
+            "deepseek",
+            "https://api.deepseek.com",
+        ),
+        (
+            "provider-glm",
+            "智谱 GLM",
+            "glm",
+            "https://open.bigmodel.cn/api/paas",
+        ),
+        (
+            "provider-siliconflow",
+            "SiliconFlow",
+            "siliconflow",
+            "https://api.siliconflow.cn",
+        ),
+        (
+            "provider-minimax",
+            "MiniMax",
+            "minimax",
+            "https://api.minimax.chat",
+        ),
+        (
+            "provider-custom",
+            "自定义 OpenAI-compatible",
+            "custom",
+            "http://127.0.0.1:8000",
+        ),
+    ];
+    for (id, name, kind, base_url) in presets {
+        conn.execute(
+            "INSERT OR IGNORE INTO ai_providers
+             (id,name,provider_kind,base_url,chat_path,embedding_path,rerank_path,models_path,custom_headers,enabled,created_at,updated_at)
+             VALUES (?1,?2,?3,?4,'/v1/chat/completions','/v1/embeddings','/v1/rerank','/v1/models','{}',1,?5,?5)",
+            params![id, name, kind, base_url, timestamp],
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+fn run_migrations(conn: &mut Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY,
+            applied_at TEXT NOT NULL
+        );",
+    )
+    .map_err(|error| error.to_string())?;
+
+    for (version, sql) in [
+        (2_i64, include_str!("../migrations/002_local_knowledge.sql")),
+        (
+            3_i64,
+            include_str!("../migrations/003_conversation_knowledge.sql"),
+        ),
+    ] {
+        let applied = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = ?1)",
+                params![version],
+                |row| row.get::<_, i64>(0),
+            )
+            .map_err(|error| error.to_string())?
+            == 1;
+        if applied {
+            continue;
+        }
+        let transaction = conn.transaction().map_err(|error| error.to_string())?;
+        transaction
+            .execute_batch(sql)
+            .map_err(|error| error.to_string())?;
+        if version == 3 {
+            ensure_column(
+                &transaction,
+                "ai_conversations",
+                "mode",
+                "TEXT NOT NULL DEFAULT 'general'",
+            )?;
+            ensure_column(
+                &transaction,
+                "ai_conversations",
+                "knowledge_base_id",
+                "TEXT",
+            )?;
+            ensure_column(
+                &transaction,
+                "ai_conversations",
+                "document_scope",
+                "TEXT NOT NULL DEFAULT '[]'",
+            )?;
+            ensure_column(&transaction, "ai_conversations", "chat_model_id", "TEXT")?;
+        }
+        transaction
+            .execute(
+                "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+                params![version, now()],
+            )
+            .map_err(|error| error.to_string())?;
+        transaction.commit().map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 fn ensure_schema(conn: &Connection) -> Result<(), String> {
