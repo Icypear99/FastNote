@@ -1,7 +1,9 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::json;
+use std::path::Path;
 use tauri::State;
 
+use crate::features::providers;
 use crate::features::settings::read_settings;
 use crate::models::{AiConversation, AiMessage, ChatSendResult, Settings};
 use crate::state::{open_db, AppState};
@@ -56,6 +58,7 @@ pub(crate) async fn chat_send(
 
     let settings = read_settings(&conn)?;
     let reply = model_reply(
+        &state.db_path,
         &settings,
         &read_recent_messages(&conn, &conversation.id, 10)?,
         &content,
@@ -78,7 +81,32 @@ pub(crate) async fn chat_send(
     })
 }
 
-async fn model_reply(settings: &Settings, messages: &[AiMessage], content: &str) -> String {
+async fn model_reply(
+    db_path: &Path,
+    settings: &Settings,
+    messages: &[AiMessage],
+    content: &str,
+) -> String {
+    let default_model = Connection::open(db_path)
+        .ok()
+        .and_then(|conn| {
+            conn.query_row(
+                "SELECT provider_model_id FROM ai_model_defaults WHERE model_role='chat'",
+                [],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .ok()
+        })
+        .flatten();
+    if let Some(model_id) = default_model {
+        let payload = messages
+            .iter()
+            .map(|message| json!({"role": message.role, "content": message.content}))
+            .collect::<Vec<_>>();
+        return providers::chat_completion(db_path, &model_id, payload)
+            .await
+            .unwrap_or_else(|error| format!("模型请求失败：{error}"));
+    }
     if settings.ai_provider != "openai-compatible" || settings.ai_api_key.trim().is_empty() {
         return format!(
             "已收到：{}\n\n当前处于本地 mock 模式。配置 OpenAI-compatible API Key 后，会使用最近 10 轮上下文请求真实模型。",

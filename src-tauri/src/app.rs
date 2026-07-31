@@ -1,16 +1,37 @@
 use tauri::{LogicalSize, Manager, Size};
 
 use crate::database::{app_db_path, init_db};
-use crate::features::{chat, essays, profile, projects, settings, tasks, workspace};
+use crate::features::{
+    chat, essays, knowledge, profile, projects, providers, settings, tasks, workspace,
+};
 use crate::state::AppState;
 
 pub(crate) fn run() {
+    register_sqlite_vec();
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             configure_main_window(app)?;
             let db_path = app_db_path(app.handle())?;
             init_db(&db_path)?;
-            app.manage(AppState { db_path });
+            providers::migrate_legacy_settings(&db_path)?;
+            let app_data_dir = db_path
+                .parent()
+                .ok_or_else(|| "无法确定应用数据目录".to_string())?;
+            let knowledge_source_root = app_data_dir.join("knowledge").join("sources");
+            let knowledge_cache_root = app_data_dir.join("knowledge").join("cache");
+            std::fs::create_dir_all(&knowledge_source_root).map_err(|error| error.to_string())?;
+            std::fs::create_dir_all(&knowledge_cache_root).map_err(|error| error.to_string())?;
+            let knowledge_index_path = app_data_dir.join("knowledge-index.sqlite");
+            knowledge::init_index_db(&knowledge_index_path)?;
+            let state = AppState {
+                db_path,
+                knowledge_index_path,
+                knowledge_source_root,
+                knowledge_cache_root,
+            };
+            app.manage(state.clone());
+            knowledge::start_index_workers(state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -38,10 +59,43 @@ pub(crate) fn run() {
             essays::essay_delete_permanently,
             essays::essay_trash_empty,
             settings::settings_update,
-            chat::chat_send
+            chat::chat_send,
+            providers::provider_list,
+            providers::provider_create,
+            providers::provider_update,
+            providers::provider_archive,
+            providers::provider_secret_set,
+            providers::provider_test,
+            providers::provider_sync_models,
+            providers::model_upsert,
+            providers::model_set_default,
+            providers::model_defaults,
+            knowledge::knowledge_base_list,
+            knowledge::knowledge_base_create,
+            knowledge::knowledge_base_update,
+            knowledge::knowledge_base_archive,
+            knowledge::knowledge_source_list,
+            knowledge::knowledge_document_list,
+            knowledge::knowledge_jobs,
+            knowledge::knowledge_add_files,
+            knowledge::knowledge_add_directory,
+            knowledge::knowledge_rescan,
+            knowledge::knowledge_archive_source,
+            knowledge::knowledge_job_retry,
+            knowledge::knowledge_job_cancel,
+            knowledge::knowledge_search,
+            knowledge::knowledge_chat_send
         ])
         .run(tauri::generate_context!())
         .expect("failed to run app");
+}
+
+pub(crate) fn register_sqlite_vec() {
+    unsafe {
+        rusqlite::ffi::sqlite3_auto_extension(Some(std::mem::transmute(
+            sqlite_vec::sqlite3_vec_init as *const (),
+        )));
+    }
 }
 
 fn configure_main_window(app: &tauri::App) -> Result<(), String> {

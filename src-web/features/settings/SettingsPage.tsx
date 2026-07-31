@@ -14,14 +14,16 @@ import {
 } from 'lucide-react';
 import type {Settings as AppSettings, UserProfile} from '../../shared/types';
 import {commands} from '../../core/services/commands';
+import {DefaultModelsPanel, ProviderSettingsPanel} from './ModelSettings';
 
-type SettingsTab = 'account' | 'system' | 'model' | 'shortcuts' | 'help';
+type SettingsTab = 'account' | 'system' | 'providers' | 'defaults' | 'shortcuts' | 'help';
 type SaveSuccessMessage = {title: string; message: string};
 
 const tabs: Array<{id: SettingsTab; label: string; icon: typeof UserRound}> = [
   {id: 'account', label: '账户管理', icon: UserRound},
   {id: 'system', label: '系统设置', icon: Settings},
-  {id: 'model', label: '模型设置', icon: Bot},
+  {id: 'providers', label: '服务商', icon: Bot},
+  {id: 'defaults', label: '默认模型', icon: Bot},
   {id: 'shortcuts', label: '快捷键', icon: KeyRound},
   {id: 'help', label: '帮助与反馈', icon: CircleHelp},
 ];
@@ -29,7 +31,8 @@ const tabs: Array<{id: SettingsTab; label: string; icon: typeof UserRound}> = [
 const saveSuccessMessages: Record<SettingsTab, SaveSuccessMessage> = {
   account: {title: '账户资料保存成功', message: '头像、昵称和个人资料已更新。'},
   system: {title: '系统设置保存成功', message: '显示语言、字体与主题设置已更新。'},
-  model: {title: '模型设置保存成功', message: 'AI 服务与模型配置已更新。'},
+  providers: {title: '服务商设置', message: '服务商配置由当前页面独立保存。'},
+  defaults: {title: '默认模型设置', message: '默认模型配置由当前页面即时保存。'},
   shortcuts: {title: '快捷键保存成功', message: '快捷键配置已更新，可按新按键使用。'},
   help: {title: '设置保存成功', message: '当前设备上的 FastNote 设置已更新。'},
 };
@@ -234,27 +237,8 @@ export default function SettingsDialog({
               </SectionStack>
             )}
 
-            {activeTab === 'model' && (
-              <SectionStack>
-                <div className="settings-card">
-                  <SettingRow label="AI Provider">
-                    <select value={settingsDraft.aiProvider} onChange={(event) => updateSettingsDraft({aiProvider: event.target.value as AppSettings['aiProvider']})}>
-                      <option value="mock">本地模式</option>
-                      <option value="openai-compatible">OpenAI-compatible</option>
-                    </select>
-                  </SettingRow>
-                  <SettingRow label="Base URL">
-                    <input value={settingsDraft.aiBaseUrl} onChange={(event) => updateSettingsDraft({aiBaseUrl: event.target.value})} />
-                  </SettingRow>
-                  <SettingRow label="AppKey / API Key">
-                    <input type="password" value={settingsDraft.aiApiKey} onChange={(event) => updateSettingsDraft({aiApiKey: event.target.value})} />
-                  </SettingRow>
-                  <SettingRow label="模型">
-                    <input value={settingsDraft.aiModel} onChange={(event) => updateSettingsDraft({aiModel: event.target.value})} />
-                  </SettingRow>
-                </div>
-              </SectionStack>
-            )}
+            {activeTab === 'providers' && <ProviderSettingsPanel />}
+            {activeTab === 'defaults' && <DefaultModelsPanel />}
 
             {activeTab === 'shortcuts' && (
               <SectionStack>

@@ -1,4 +1,5 @@
-import {invoke} from '@tauri-apps/api/core';
+import {Channel, invoke} from '@tauri-apps/api/core';
+import {open} from '@tauri-apps/plugin-dialog';
 import type {
   Essay,
   EssayAttachment,
@@ -11,6 +12,16 @@ import type {
   TaskStatus,
   UserProfile,
   WorkspaceSnapshot,
+  AiProvider,
+  Citation,
+  KnowledgeBase,
+  KnowledgeChatEvent,
+  KnowledgeDocument,
+  KnowledgeJob,
+  ModelDefaults,
+  ModelRole,
+  ProviderModel,
+  SearchHit,
 } from '../../shared/types';
 import {localDb} from './localDb';
 
@@ -23,6 +34,10 @@ async function call<T>(command: string, args: Record<string, unknown>, fallback:
     return invoke<T>(command, args);
   }
   return fallback();
+}
+
+function desktopOnly<T>(): Promise<T> {
+  return Promise.reject(new Error('本地知识库仅在 FastNote 桌面端可用'));
 }
 
 function readFileAsDataUrl(file: File) {
@@ -100,4 +115,54 @@ export const commands = {
     call<Settings>('settings_update', {settings}, () => localDb.updateSettings(settings)),
   sendMessage: (content: string, conversationId?: string) =>
     call('chat_send', {content, conversationId}, () => localDb.sendMessage(content, conversationId)),
+  listProviders: () => call<AiProvider[]>('provider_list', {}, desktopOnly),
+  saveProvider: (input: Partial<AiProvider> & Pick<AiProvider, 'name' | 'providerKind' | 'baseUrl'>) =>
+    call<AiProvider>(input.id ? 'provider_update' : 'provider_create', {input}, desktopOnly),
+  archiveProvider: (id: string) => call<void>('provider_archive', {id}, desktopOnly),
+  setProviderSecret: (providerId: string, apiKey: string) =>
+    call<AiProvider>('provider_secret_set', {providerId, apiKey}, desktopOnly),
+  testProvider: (id: string) => call<number>('provider_test', {id}, desktopOnly),
+  syncProviderModels: (id: string) => call<ProviderModel[]>('provider_sync_models', {id}, desktopOnly),
+  upsertProviderModel: (input: Partial<ProviderModel> & Pick<ProviderModel, 'providerId' | 'modelId' | 'modelRole'>) =>
+    call<ProviderModel>('model_upsert', {input}, desktopOnly),
+  getModelDefaults: () => call<ModelDefaults>('model_defaults', {}, desktopOnly),
+  setModelDefault: (modelRole: ModelRole, providerModelId?: string) =>
+    call<ModelDefaults>('model_set_default', {modelRole, providerModelId}, desktopOnly),
+  listKnowledgeBases: () => call<KnowledgeBase[]>('knowledge_base_list', {}, desktopOnly),
+  createKnowledgeBase: (input: {name: string; description?: string}) =>
+    call<KnowledgeBase>('knowledge_base_create', {input}, desktopOnly),
+  updateKnowledgeBase: (input: Partial<KnowledgeBase> & Pick<KnowledgeBase, 'id' | 'name'>) =>
+    call<KnowledgeBase>('knowledge_base_update', {input}, desktopOnly),
+  archiveKnowledgeBase: (id: string) => call<void>('knowledge_base_archive', {id}, desktopOnly),
+  listKnowledgeDocuments: (knowledgeBaseId: string) =>
+    call<KnowledgeDocument[]>('knowledge_document_list', {knowledgeBaseId, offset: 0, limit: 300}, desktopOnly),
+  listKnowledgeJobs: (knowledgeBaseId: string) =>
+    call<KnowledgeJob[]>('knowledge_jobs', {knowledgeBaseId, limit: 100}, desktopOnly),
+  addKnowledgeFiles: async (knowledgeBaseId: string) => {
+    if (!isTauriRuntime()) return desktopOnly<number>();
+    const selected = await open({multiple: true, directory: false, filters: [{name: '支持的文档', extensions: ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'txt', 'md', 'html', 'csv', 'json', 'png', 'jpg', 'jpeg', 'webp', 'tiff', 'bmp']}]});
+    const paths = Array.isArray(selected) ? selected : selected ? [selected] : [];
+    if (!paths.length) return 0;
+    return invoke<number>('knowledge_add_files', {knowledgeBaseId, paths});
+  },
+  addKnowledgeDirectory: async (knowledgeBaseId: string) => {
+    if (!isTauriRuntime()) return desktopOnly<number>();
+    const selected = await open({multiple: false, directory: true});
+    if (!selected || Array.isArray(selected)) return 0;
+    return invoke<number>('knowledge_add_directory', {knowledgeBaseId, path: selected});
+  },
+  rescanKnowledgeBase: (knowledgeBaseId: string) => call<number>('knowledge_rescan', {knowledgeBaseId}, desktopOnly),
+  retryKnowledgeJob: (id: string) => call<void>('knowledge_job_retry', {id}, desktopOnly),
+  cancelKnowledgeJob: (id: string) => call<void>('knowledge_job_cancel', {id}, desktopOnly),
+  searchKnowledge: (knowledgeBaseId: string, query: string, documentIds: string[]) =>
+    call<SearchHit[]>('knowledge_search', {input: {knowledgeBaseId, query, documentIds, limit: 8}}, desktopOnly),
+  sendKnowledgeMessage: async (
+    input: {knowledgeBaseId: string; content: string; conversationId?: string; documentIds: string[]; chatModelId?: string},
+    onEvent: (event: KnowledgeChatEvent) => void,
+  ) => {
+    if (!isTauriRuntime()) return desktopOnly<void>();
+    const channel = new Channel<KnowledgeChatEvent>();
+    channel.onmessage = onEvent;
+    return invoke<void>('knowledge_chat_send', {input, onEvent: channel});
+  },
 };

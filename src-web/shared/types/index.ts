@@ -1,4 +1,4 @@
-export type PanelKey = 'dashboard' | 'tasks' | 'essays' | 'tools' | 'assistant';
+export type PanelKey = 'dashboard' | 'tasks' | 'essays' | 'knowledge' | 'tools' | 'assistant';
 export type ThemeMode = 'system' | 'light' | 'dark' | 'deep-blue' | 'transparent';
 export type AppLanguage = 'zh-CN' | 'en-US';
 export type FontSizeMode = 'small' | 'default' | 'large';
@@ -153,3 +153,123 @@ export interface WorkspaceSnapshot {
   dashboardCards: DashboardCard[];
   settings: Settings;
 }
+
+export type ModelRole = 'chat' | 'vision' | 'embedding' | 'rerank';
+
+export interface ProviderModel {
+  id: string;
+  providerId: string;
+  modelId: string;
+  displayName: string;
+  modelRole: ModelRole;
+  dimensions?: number;
+  enabled: boolean;
+  archivedAt?: string;
+}
+
+export interface AiProvider {
+  id: string;
+  name: string;
+  providerKind: 'openai' | 'deepseek' | 'glm' | 'siliconflow' | 'minimax' | 'custom';
+  baseUrl: string;
+  chatPath: string;
+  embeddingPath: string;
+  rerankPath: string;
+  modelsPath: string;
+  customHeaders: string;
+  keyPrefix: string;
+  hasKey: boolean;
+  enabled: boolean;
+  models: ProviderModel[];
+}
+
+export interface ModelDefaults {
+  chat?: string;
+  vision?: string;
+  embedding?: string;
+  rerank?: string;
+}
+
+export interface KnowledgeBase {
+  id: string;
+  name: string;
+  description: string;
+  embeddingModelId?: string;
+  rerankModelId?: string;
+  chunkSize: number;
+  chunkOverlap: number;
+  retrievalTopK: number;
+  remoteProcessingAccepted: boolean;
+  activeGenerationId?: string;
+  documentCount: number;
+  pendingJobCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KnowledgeDocument {
+  id: string;
+  knowledgeBaseId: string;
+  sourceRootId: string;
+  displayName: string;
+  sourcePath: string;
+  mimeType: string;
+  sizeBytes: number;
+  modifiedAt: string;
+  contentHash: string;
+  status: 'pending' | 'indexed' | 'failed' | 'missing' | 'archived';
+  indexError?: string;
+  activeVersionId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KnowledgeJob {
+  id: string;
+  knowledgeBaseId: string;
+  documentId: string;
+  documentName: string;
+  jobType: string;
+  status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
+  progress: number;
+  attempts: number;
+  errorMessage?: string;
+  cancelRequested: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SearchHit {
+  chunkId: string;
+  documentId: string;
+  documentVersionId: string;
+  documentName: string;
+  content: string;
+  headingPath: string;
+  pageNumber?: number;
+  slideNumber?: number;
+  score: number;
+  rerankScore?: number;
+}
+
+export interface Citation {
+  id: string;
+  messageId: string;
+  citationIndex: number;
+  documentId: string;
+  documentVersionId: string;
+  documentName: string;
+  chunkId: string;
+  sourceLabel: string;
+  pageNumber?: number;
+  slideNumber?: number;
+  quote: string;
+  score: number;
+}
+
+export type KnowledgeChatEvent =
+  | {type: 'started'; conversationId: string; messageId: string}
+  | {type: 'token'; content: string}
+  | {type: 'citations'; items: Citation[]}
+  | {type: 'finished'; conversationId: string; messageId: string}
+  | {type: 'error'; message: string};
